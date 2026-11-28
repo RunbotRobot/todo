@@ -130,7 +130,8 @@ its next occurrence (the original still gets logged to Completed as
 usual):
 
 - `[[Daily]]` → next day · `[[Weekly]]` → +7 days ·
-  `[[Every 3 days]]` (any number) → +n days
+  `[[Every 3 days]]` (any number) → +n days ·
+  `[[Every 2 weeks]]` (any number) → +n×7 days
 - `[[Monthly]]` → same day next month (clamped if that day doesn't
   exist, e.g. Jan 31 → Feb 28) · `[[Yearly]]` → same date next year ·
   `[[Every 3 months]]` (any number) → +n months, same clamping as Monthly

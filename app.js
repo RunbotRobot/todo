@@ -8,7 +8,7 @@ const FIREBASE_FIRESTORE_URL = "https://www.gstatic.com/firebasejs/10.12.5/fireb
 const FIREBASE_AUTH_URL = "https://www.gstatic.com/firebasejs/10.12.5/firebase-auth.js";
 
 const INDENT = "    "; // 4 spaces per indent level
-const APP_VERSION = "28";
+const APP_VERSION = "29";
 
 /* ---------- config resolution ---------- */
 
@@ -139,6 +139,11 @@ function parseRecurrence(text) {
     const n = parseInt(everyNMatch[1], 10);
     if (n > 0) return { type: "every-n-days", n };
   }
+  const everyNWeeksMatch = raw.match(/^every (\d+) weeks?$/);
+  if (everyNWeeksMatch) {
+    const n = parseInt(everyNWeeksMatch[1], 10);
+    if (n > 0) return { type: "every-n-weeks", n };
+  }
   const everyNMonthsMatch = raw.match(/^every (\d+) months?$/);
   if (everyNMonthsMatch) {
     const n = parseInt(everyNMonthsMatch[1], 10);
@@ -162,7 +167,7 @@ function findUnrecognizedRecurrenceMarker(text) {
 // knowing the exact wording) doesn't mean hunting through the README.
 const RECURRENCE_HELP =
   "Valid recurrences: [[Daily]], [[Weekly]], [[Monthly]], [[Yearly]], " +
-  "[[Every N days]], [[Every N months]], [[Start of Month]] (or " +
+  "[[Every N days]], [[Every N weeks]], [[Every N months]], [[Start of Month]] (or " +
   "[[First Day of Month]]), [[Start of Year]] (or [[First Day of Year]]), " +
   "[[<Weekday>s]] (e.g. [[Tuesdays]]), [[Recurring]].";
 
@@ -192,6 +197,9 @@ function computeNextDate(recurrence, fromYmd) {
       break;
     case "every-n-days":
       next = new Date(y, m - 1, d + recurrence.n);
+      break;
+    case "every-n-weeks":
+      next = new Date(y, m - 1, d + recurrence.n * 7);
       break;
     case "every-n-months":
       next = addMonthsClamped(from, recurrence.n);
