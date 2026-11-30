@@ -18,11 +18,18 @@ export default {
     if (!env.BRIDGE_TOKEN || !(await sameSecret(auth, `Bearer ${env.BRIDGE_TOKEN}`))) {
       return json({ error: "unauthorized" }, 401);
     }
-    const key = JSON.parse(env.SERVICE_ACCOUNT_JSON);
-    const uid = env.TODO_UID;
     const url = new URL(request.url);
 
     try {
+      let key;
+      try {
+        key = JSON.parse(env.SERVICE_ACCOUNT_JSON);
+        if (!key.client_email || !key.private_key || !key.project_id) throw new Error("incomplete");
+      } catch {
+        return json({ error: "SERVICE_ACCOUNT_JSON is missing or is not the complete key file (it must be valid JSON containing client_email, private_key and project_id)" }, 500);
+      }
+      const uid = env.TODO_UID;
+      if (!uid) return json({ error: "TODO_UID is not set" }, 500);
       if (request.method === "GET" && url.pathname === "/list") {
         const since = Number(url.searchParams.get("since")) || 0;
         const { data } = await readDoc(key, uid);
@@ -48,7 +55,7 @@ export default {
       return json({ error: "not found" }, 404);
     } catch (err) {
       if (err instanceof OpError) return json({ error: err.message }, 400);
-      return json({ error: "bridge error" }, 502);
+      return json({ error: `bridge error: ${String(err.message || err).slice(0, 200)}` }, 502);
     }
   },
 };

@@ -60,3 +60,22 @@ test("firestore values round-trip", () => {
   const v = { a: "s", b: 3, c: [1, { d: null }], e: true, f: 1.5 };
   assert.deepEqual(fromValue(toValue(v)), v);
 });
+
+test("ops: moveToCalendar adds the note, moves it, drops colour/folder, and logs both", () => {
+  const data = base();
+  data.tasks[1].color = "green";
+  const { fields } = applyOps(data, [{ type: "moveToCalendar", args: { id: "t2", targetDate: "2026-12-05", note: "Store is closed until Dec 5." } }], new Date("2026-11-30T16:00:00Z"));
+  assert.deepEqual(fields.tasks.map((t) => t.id), ["t1"]);
+  const moved = fields.calendar[0];
+  assert.equal(moved.text, "buy milk\nClaude: Store is closed until Dec 5.");
+  assert.equal(moved.targetDate, "2026-12-05");
+  assert.ok(!("color" in moved) && moved.sentAt);
+  assert.deepEqual(fields.changes.slice(-2).map((c) => c.type), ["editTaskText", "moveToCalendar"]);
+});
+test("ops: moveToCalendar refuses a missing note, a bad date, or a past date", () => {
+  const t = new Date("2026-11-30T16:00:00Z");
+  const go = (args) => applyOps(base(), [{ type: "moveToCalendar", args: { id: "t2", ...args } }], t);
+  assert.throws(() => go({ targetDate: "2026-12-05" }), OpError);
+  assert.throws(() => go({ targetDate: "2026-02-31", note: "x" }), OpError);
+  assert.throws(() => go({ targetDate: "2026-11-01", note: "x" }), OpError);
+});

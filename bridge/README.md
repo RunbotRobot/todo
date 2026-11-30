@@ -7,10 +7,10 @@ secret; it is never in this repo or in chat.
 ## What it can and cannot do
 
 - `GET /list?since=N` reads Tasks, Calendar and the change log after sequence N.
-- `POST /ops` accepts only `addTask`, `editTaskText` and `moveTask`.
+- `POST /ops` accepts only `addTask`, `editTaskText`, `moveTask` and `moveToCalendar` (which needs a note, added as a "Claude:" line).
 - An edit to one of the owner's tasks must keep every original line, in order. The only change allowed to an
   existing line is removing a leading `??` or `...`. Claude's own `higglehaven:` tasks can be rewritten.
-- There is no complete, delete, pause or send-away action at all, and Completed/Deleted are never written.
+- There is no complete, delete or pause action at all, and Completed/Deleted are never written.
 - Writes use a precondition on the document's update time and the app's own change-log format, so the app and
   other writers are never overwritten.
 

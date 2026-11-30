@@ -194,6 +194,28 @@ function applyOps(data, ops, now = /* @__PURE__ */ new Date()) {
         changes.push({ seq: ++seq, at, type: "moveTask", id: a.id, label: clip(firstLine(task.text)).slice(0, 120) });
       }
       results.push({ type: "moveTask", id: a.id });
+    } else if (op?.type === "moveToCalendar") {
+      const idx = st.tasks.findIndex((t) => t.id === a.id);
+      if (idx === -1) throw new OpError(`no such task in Tasks: ${a.id}`);
+      const date = String(a.targetDate ?? "");
+      const parsed = /^\d{4}-\d{2}-\d{2}$/.test(date) ? /* @__PURE__ */ new Date(`${date}T00:00:00Z`) : null;
+      if (!parsed || Number.isNaN(parsed.getTime()) || parsed.toISOString().slice(0, 10) !== date) {
+        throw new OpError("targetDate must be a real date like 2026-12-05");
+      }
+      if (parsed.getTime() < now.getTime() - 36 * 3600 * 1e3) throw new OpError("targetDate is in the past");
+      const note = String(a.note ?? "").trim();
+      if (!note) throw new OpError("moveToCalendar needs a note saying why and until when");
+      const task = st.tasks[idx];
+      const text = `${task.text}
+Claude: ${note}`;
+      if (text.length > MAX_TEXT || !editAllowed(task.text, text)) throw new OpError("note too long");
+      task.text = text;
+      changes.push({ seq: ++seq, at, type: "editTaskText", id: a.id, list: "tasks", text: clip(text) });
+      st.tasks.splice(idx, 1);
+      const { inProgress, color, blocker, ...rest } = task;
+      st.calendar.push({ ...rest, targetDate: date, sentAt: at });
+      changes.push({ seq: ++seq, at, type: "moveToCalendar", id: a.id, label: clip(firstLine(task.text)).slice(0, 120), date });
+      results.push({ type: "moveToCalendar", id: a.id, targetDate: date });
     } else {
       throw new OpError(`unsupported op: ${op?.type}`);
     }
@@ -226,10 +248,17 @@ var index_default = {
     if (!env.BRIDGE_TOKEN || !await sameSecret(auth, `Bearer ${env.BRIDGE_TOKEN}`)) {
       return json({ error: "unauthorized" }, 401);
     }
-    const key = JSON.parse(env.SERVICE_ACCOUNT_JSON);
-    const uid = env.TODO_UID;
     const url = new URL(request.url);
     try {
+      let key;
+      try {
+        key = JSON.parse(env.SERVICE_ACCOUNT_JSON);
+        if (!key.client_email || !key.private_key || !key.project_id) throw new Error("incomplete");
+      } catch {
+        return json({ error: "SERVICE_ACCOUNT_JSON is missing or is not the complete key file (it must be valid JSON containing client_email, private_key and project_id)" }, 500);
+      }
+      const uid = env.TODO_UID;
+      if (!uid) return json({ error: "TODO_UID is not set" }, 500);
       if (request.method === "GET" && url.pathname === "/list") {
         const since = Number(url.searchParams.get("since")) || 0;
         const { data } = await readDoc(key, uid);
@@ -255,7 +284,7 @@ var index_default = {
       return json({ error: "not found" }, 404);
     } catch (err) {
       if (err instanceof OpError) return json({ error: err.message }, 400);
-      return json({ error: "bridge error" }, 502);
+      return json({ error: `bridge error: ${String(err.message || err).slice(0, 200)}` }, 502);
     }
   }
 };

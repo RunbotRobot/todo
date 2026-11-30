@@ -40,9 +40,9 @@ function place(st, task, beforeId, afterId) {
   return true;
 }
 
-// Only three actions exist here on purpose: add a task, edit a task's text
-// (under the guard), and move a task within Tasks. There is no complete,
-// delete, pause or send-away action to misuse.
+// Only four actions exist here on purpose: add a task, edit a task's text
+// (under the guard), move a task within Tasks, and send a task to the
+// Calendar with a note. There is no complete, delete or pause action.
 export function applyOps(data, ops, now = new Date()) {
   const st = {
     tasks: Array.isArray(data.tasks) ? structuredClone(data.tasks) : [],
@@ -83,6 +83,30 @@ export function applyOps(data, ops, now = new Date()) {
         changes.push({ seq: ++seq, at, type: "moveTask", id: a.id, label: clip(firstLine(task.text)).slice(0, 120) });
       }
       results.push({ type: "moveTask", id: a.id });
+    } else if (op?.type === "moveToCalendar") {
+      // The protocol: when nothing can be done on a task that day, Claude may
+      // send it to the Calendar, with a line under it saying why and until when.
+      const idx = st.tasks.findIndex((t) => t.id === a.id);
+      if (idx === -1) throw new OpError(`no such task in Tasks: ${a.id}`);
+      const date = String(a.targetDate ?? "");
+      const parsed = /^\d{4}-\d{2}-\d{2}$/.test(date) ? new Date(`${date}T00:00:00Z`) : null;
+      if (!parsed || Number.isNaN(parsed.getTime()) || parsed.toISOString().slice(0, 10) !== date) {
+        throw new OpError("targetDate must be a real date like 2026-12-05");
+      }
+      if (parsed.getTime() < now.getTime() - 36 * 3600 * 1000) throw new OpError("targetDate is in the past");
+      const note = String(a.note ?? "").trim();
+      if (!note) throw new OpError("moveToCalendar needs a note saying why and until when");
+      const task = st.tasks[idx];
+      const text = `${task.text}\nClaude: ${note}`;
+      if (text.length > MAX_TEXT || !editAllowed(task.text, text)) throw new OpError("note too long");
+      task.text = text;
+      changes.push({ seq: ++seq, at, type: "editTaskText", id: a.id, list: "tasks", text: clip(text) });
+      st.tasks.splice(idx, 1);
+      // Same shape the app writes: colour, in-progress and folder drop away.
+      const { inProgress, color, blocker, ...rest } = task;
+      st.calendar.push({ ...rest, targetDate: date, sentAt: at });
+      changes.push({ seq: ++seq, at, type: "moveToCalendar", id: a.id, label: clip(firstLine(task.text)).slice(0, 120), date });
+      results.push({ type: "moveToCalendar", id: a.id, targetDate: date });
     } else {
       throw new OpError(`unsupported op: ${op?.type}`);
     }
