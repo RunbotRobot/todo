@@ -1,0 +1,10 @@
+{
+  "name": "todo-claude-bridge",
+  "main": "src/index.js",
+  "compatibility_date": "2025-01-01",
+  // Set these in the Cloudflare dashboard (Settings > Variables and secrets), never in this file:
+  //   SERVICE_ACCOUNT_JSON (secret)  the whole downloaded key file
+  //   BRIDGE_TOKEN         (secret)  a long random string Claude sends as "Authorization: Bearer ..."
+  //   TODO_UID             (text)    the user id whose list this serves
+  "workers_dev": true
+}
