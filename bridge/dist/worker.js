@@ -2,7 +2,7 @@
 var enc = new TextEncoder();
 var b64url = (buf) => btoa(String.fromCharCode(...new Uint8Array(buf))).replace(/\+/g, "-").replace(/\//g, "_").replace(/=+$/, "");
 function pemToDer(pem) {
-  const body = pem.replace(/-----[^-]+-----/g, "").replace(/\s+/g, "");
+  const body = pem.replace(/-----[^-]+-----/g, "").replace(/\\n/g, "").replace(/\s+/g, "");
   return Uint8Array.from(atob(body), (c) => c.charCodeAt(0)).buffer;
 }
 var cached = null;
@@ -233,6 +233,38 @@ Claude: ${note}`;
   };
 }
 
+// src/key.js
+function parseKey(raw) {
+  if (typeof raw !== "string") return { error: "not set", info: { present: false } };
+  let text = raw.replace(/^﻿/, "").trim();
+  const info = {
+    present: true,
+    length: raw.length,
+    first: text.slice(0, 1),
+    last: text.slice(-1)
+  };
+  let obj = null;
+  try {
+    obj = JSON.parse(text);
+    if (typeof obj === "string") obj = JSON.parse(obj);
+  } catch {
+    obj = null;
+  }
+  if (!obj || typeof obj !== "object") {
+    const pick = (name) => (text.match(new RegExp(`"${name}"\\s*:\\s*"([^"]*)"`)) || [])[1];
+    const pem = (text.match(/-----BEGIN PRIVATE KEY-----[\s\S]*?-----END PRIVATE KEY-----/) || [])[0];
+    obj = { client_email: pick("client_email"), project_id: pick("project_id"), private_key: pem };
+  }
+  const found = {
+    client_email: !!obj.client_email,
+    project_id: !!obj.project_id,
+    private_key: !!obj.private_key && /BEGIN PRIVATE KEY/.test(obj.private_key) && /END PRIVATE KEY/.test(obj.private_key)
+  };
+  info.found = found;
+  if (!found.client_email || !found.project_id || !found.private_key) return { error: "incomplete", info };
+  return { key: { client_email: obj.client_email, project_id: obj.project_id, private_key: obj.private_key }, info };
+}
+
 // src/index.js
 var json = (obj, status = 200) => new Response(JSON.stringify(obj), { status, headers: { "content-type": "application/json" } });
 async function sameSecret(a, b) {
@@ -250,13 +282,11 @@ var index_default = {
     }
     const url = new URL(request.url);
     try {
-      let key;
-      try {
-        key = JSON.parse(env.SERVICE_ACCOUNT_JSON);
-        if (!key.client_email || !key.private_key || !key.project_id) throw new Error("incomplete");
-      } catch {
-        return json({ error: "SERVICE_ACCOUNT_JSON is missing or is not the complete key file (it must be valid JSON containing client_email, private_key and project_id)" }, 500);
+      const parsed = parseKey(env.SERVICE_ACCOUNT_JSON);
+      if (!parsed.key) {
+        return json({ error: "SERVICE_ACCOUNT_JSON is missing or is not the complete key file", saw: parsed.info }, 500);
       }
+      const key = parsed.key;
       const uid = env.TODO_UID;
       if (!uid) return json({ error: "TODO_UID is not set" }, 500);
       if (request.method === "GET" && url.pathname === "/list") {

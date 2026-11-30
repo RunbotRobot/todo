@@ -79,3 +79,26 @@ test("ops: moveToCalendar refuses a missing note, a bad date, or a past date", (
   assert.throws(() => go({ targetDate: "2026-02-31", note: "x" }), OpError);
   assert.throws(() => go({ targetDate: "2026-11-01", note: "x" }), OpError);
 });
+
+import { parseKey } from "../src/key.js";
+const pem = "-----BEGIN PRIVATE KEY-----\nAAAA\nBBBB\n-----END PRIVATE KEY-----\n";
+const good = { type: "service_account", project_id: "p", client_email: "a@p.iam.gserviceaccount.com", private_key: pem };
+test("key: plain JSON file contents parse", () => {
+  assert.ok(parseKey(JSON.stringify(good, null, 2)).key);
+});
+test("key: JSON wrapped in quotes once more, or with a BOM and spaces, still parses", () => {
+  assert.ok(parseKey(JSON.stringify(JSON.stringify(good))).key);
+  assert.ok(parseKey("﻿  " + JSON.stringify(good) + "\n").key);
+});
+test("key: real line breaks inside the private key (broken JSON) are recovered", () => {
+  const broken = `{"project_id":"p","client_email":"a@p.iam.gserviceaccount.com","private_key":"${pem}"}`;
+  assert.throws(() => JSON.parse(broken));
+  assert.equal(parseKey(broken).key.project_id, "p");
+});
+test("key: a truncated or missing value reports what it saw, never the contents", () => {
+  const cut = JSON.stringify(good).slice(0, 80);
+  const r = parseKey(cut);
+  assert.equal(r.error, "incomplete");
+  assert.ok(!JSON.stringify(r.info).includes("a@p.iam"));
+  assert.equal(parseKey(undefined).error, "not set");
+});

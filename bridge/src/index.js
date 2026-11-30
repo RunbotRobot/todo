@@ -1,5 +1,6 @@
 import { readDoc, writeFields } from "./firestore.js";
 import { applyOps, OpError } from "./ops.js";
+import { parseKey } from "./key.js";
 
 const json = (obj, status = 200) =>
   new Response(JSON.stringify(obj), { status, headers: { "content-type": "application/json" } });
@@ -21,13 +22,11 @@ export default {
     const url = new URL(request.url);
 
     try {
-      let key;
-      try {
-        key = JSON.parse(env.SERVICE_ACCOUNT_JSON);
-        if (!key.client_email || !key.private_key || !key.project_id) throw new Error("incomplete");
-      } catch {
-        return json({ error: "SERVICE_ACCOUNT_JSON is missing or is not the complete key file (it must be valid JSON containing client_email, private_key and project_id)" }, 500);
+      const parsed = parseKey(env.SERVICE_ACCOUNT_JSON);
+      if (!parsed.key) {
+        return json({ error: "SERVICE_ACCOUNT_JSON is missing or is not the complete key file", saw: parsed.info }, 500);
       }
+      const key = parsed.key;
       const uid = env.TODO_UID;
       if (!uid) return json({ error: "TODO_UID is not set" }, 500);
       if (request.method === "GET" && url.pathname === "/list") {
