@@ -24,6 +24,19 @@
 
 * { box-sizing: border-box; }
 
+/* Keeps an overscroll at the very top/bottom of the page from chaining into
+   the browser's own gesture (pull-to-refresh on Chrome/Android being the
+   main one) — without it, scrolling past the top of a tab's list reloads
+   the whole app instead of just rubber-banding. This used to only happen to
+   work on Tasks, as a side effect of touch-action:none on its rows (for
+   drag-to-reorder, which starts the same gesture) — Calendar/Completed/
+   Deleted have no such rows, so nothing stopped it there. This fixes all
+   four at once, and doesn't depend on where on the page the touch starts.
+*/
+html, body {
+  overscroll-behavior-y: contain;
+}
+
 body {
   margin: 0;
   background: var(--bg);
