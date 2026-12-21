@@ -559,6 +559,42 @@ textarea {
   width: max-content;
   max-width: min(320px, 90vw);
 }
+.delete-confirm {
+  position: absolute;
+  right: 0;
+  top: 100%;
+  z-index: 5;
+  background: var(--panel-bg);
+  border: 1px solid var(--border);
+  border-radius: var(--radius);
+  padding: 10px;
+  box-shadow: 0 4px 12px rgba(0,0,0,0.12);
+  width: max-content;
+  max-width: min(320px, 90vw);
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+.delete-confirm-row {
+  display: flex;
+  gap: 8px;
+  justify-content: flex-end;
+}
+.delete-confirm-row button {
+  border: none;
+  font-size: 0.95rem;
+  cursor: pointer;
+  border-radius: 6px;
+  padding: 6px 12px;
+}
+.delete-confirm-no {
+  background: var(--accent-bg);
+  color: var(--accent);
+}
+.delete-confirm-yes {
+  background: var(--danger);
+  color: #fff;
+}
 .pause-picker-row {
   display: flex;
   gap: 6px;
