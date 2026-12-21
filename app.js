@@ -8,7 +8,7 @@ const FIREBASE_FIRESTORE_URL = "https://www.gstatic.com/firebasejs/10.12.5/fireb
 const FIREBASE_AUTH_URL = "https://www.gstatic.com/firebasejs/10.12.5/firebase-auth.js";
 
 const INDENT = "    "; // 4 spaces per indent level
-const APP_VERSION = "30";
+const APP_VERSION = "31";
 
 /* ---------- config resolution ---------- */
 
@@ -45,7 +45,7 @@ let unsubscribeSnapshot = null; // detaches the previous doc's listener when the
 let dataLoaded = false; // true once the current user's doc has produced its first snapshot
 let editingKey = null; // "listName:id" while a task is being edited inline
 let selected = null; // { listName, id } — the task the toolbar buttons act on
-let pendingPopover = null; // "send-calendar" | "complete-recurring" | "pause" | "color" | "account" | null
+let pendingPopover = null; // "send-calendar" | "complete-recurring" | "pause" | "color" | "delete-confirm" | "account" | null
 let currentTab = "tasks";
 let suppressClickUntil = 0; // guards the ghost "click" that follows a real drag
 
@@ -1725,6 +1725,19 @@ function buildPausePicker(existingFolders, onConfirm, onCancel) {
   return node;
 }
 
+function buildDeleteConfirm(forGood, onConfirm, onCancel) {
+  const template = document.getElementById("delete-confirm-template");
+  const node = template.content.firstElementChild.cloneNode(true);
+  node.querySelector(".delete-confirm-text").textContent = forGood
+    ? "Delete this task for good?"
+    : "Delete this task?";
+  const yes = node.querySelector(".delete-confirm-yes");
+  yes.textContent = forGood ? "Delete for good" : "Delete";
+  yes.addEventListener("click", onConfirm);
+  node.querySelector(".delete-confirm-no").addEventListener("click", onCancel);
+  return node;
+}
+
 /* ---------- account popover: sign-in state + JSON backup ---------- */
 
 function serializeBackup() {
@@ -1923,7 +1936,7 @@ function buildAccountPopover() {
 }
 
 function renderActionPopover() {
-  el.appHeader.querySelector(".date-picker, .pause-picker, .color-picker, .account-popover")?.remove();
+  el.appHeader.querySelector(".date-picker, .pause-picker, .color-picker, .delete-confirm, .account-popover")?.remove();
   // Unlike the others below, the account popover isn't about a selected
   // task — it's always available regardless of what (if anything) is
   // selected.
@@ -1982,6 +1995,24 @@ function renderActionPopover() {
         }
       )
     );
+  } else if (pendingPopover === "delete-confirm") {
+    // The owner sometimes tapped Delete when they meant Complete (2026-12-20),
+    // so Delete asks first; Complete is common and stays one tap.
+    el.appHeader.append(
+      buildDeleteConfirm(
+        listName === "deleted",
+        () => {
+          selected = null;
+          pendingPopover = null;
+          if (listName === "deleted") permanentlyDeleteTask(id);
+          else deleteTask(listName, id);
+        },
+        () => {
+          pendingPopover = null;
+          render();
+        }
+      )
+    );
   } else if (pendingPopover === "color") {
     el.appHeader.append(
       buildColorPicker(taskColor(findEntry(listName, id)), (color) => {
@@ -2017,13 +2048,8 @@ el.tbComplete.addEventListener("click", () => {
 
 el.tbDelete.addEventListener("click", () => {
   if (!selected) return;
-  const { listName, id } = selected;
-  selected = null;
-  if (listName === "deleted") {
-    permanentlyDeleteTask(id);
-  } else {
-    deleteTask(listName, id);
-  }
+  pendingPopover = pendingPopover === "delete-confirm" ? null : "delete-confirm";
+  render();
 });
 
 el.tbSendCalendar.addEventListener("click", () => {
